@@ -14,6 +14,7 @@ import platform
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -23,37 +24,47 @@ PUBLIC_IP_ENDPOINTS = ("https://api.ipify.org", "https://ifconfig.me/ip")
 LISTEN_STATE = "0A"  # TCP_LISTEN in /proc/net/tcp
 
 LABELS = {
-    "hostname": "نام میزبان",
-    "public_ip": "آدرس عمومی",
-    "local_ip": "آدرس محلی",
-    "os_name": "سیستم عامل",
-    "os_version": "نسخه سیستم عامل",
-    "kernel": "کرنل",
-    "architecture": "معماری",
-    "cpu_model": "مدل پردازنده",
-    "cpu_cores": "تعداد هسته پردازنده",
-    "cpu_load_1m": "بار پردازنده ۱ دقیقه",
-    "cpu_load_5m": "بار پردازنده ۵ دقیقه",
-    "cpu_load_15m": "بار پردازنده ۱۵ دقیقه",
-    "ram_total_mib": "حافظه کل (MiB)",
-    "ram_available_mib": "حافظه دردسترس (MiB)",
-    "ram_free_mib": "حافظه آزاد (MiB)",
-    "disk_total_gib": "دیسک کل (GiB)",
-    "disk_used_gib": "دیسک استفادهشده (GiB)",
-    "disk_free_gib": "دیسک آزاد (GiB)",
-    "filesystem": "فایلسیستم ریشه",
-    "uptime_seconds": "زمان روشن بودن (ثانیه)",
-    "uptime_human": "زمان روشن بودن",
-    "timezone": "منطقه زمانی",
-    "python_version": "نسخه پایتون",
-    "docker_status": "وضعیت Docker",
-    "listening_ports": "پورتهای گوشدهنده",
-    "dns_servers": "سرورهای DNS",
-    "default_gateway": "درگاه پیشفرض",
-    "mtproxy_process": "فرآیند MTProxy",
-    "mtproxy_health": "سلامت پنل MTProxy",
-    "collected_at": "زمان جمعآوری",
+    "hostname": "Host",
+    "public_ip": "Public IP",
+    "local_ip": "Local IP",
+    "os_name": "OS",
+    "os_version": "OS Version",
+    "kernel": "Kernel",
+    "architecture": "Arch",
+    "cpu_model": "CPU",
+    "cpu_cores": "CPU Cores",
+    "cpu_load_1m": "Load 1m",
+    "cpu_load_5m": "Load 5m",
+    "cpu_load_15m": "Load 15m",
+    "ram_total_mib": "Memory Total",
+    "ram_available_mib": "Memory Available",
+    "ram_free_mib": "Memory Free",
+    "disk_total_gib": "Disk Total",
+    "disk_used_gib": "Disk Used",
+    "disk_free_gib": "Disk Free",
+    "filesystem": "Filesystem",
+    "uptime_seconds": "Uptime (s)",
+    "uptime_human": "Uptime",
+    "timezone": "Timezone",
+    "python_version": "Python",
+    "docker_status": "Docker",
+    "listening_ports": "Listening Ports",
+    "dns_servers": "DNS",
+    "default_gateway": "Gateway",
+    "mtproxy_process": "MTProxy Process",
+    "mtproxy_health": "MTProxy Health",
+    "collected_at": "Collected At",
 }
+
+LOGO = [
+    "      .----------------.",
+    "     /    R I X C O R E   \\",
+    "    |  S E R V E R  I N F O  |",
+    "     \\                    /",
+    "      '----------------'",
+    "         \\   |   |   /",
+    "          '---------'",
+]
 
 
 def _read(path: str, limit: int = 65536) -> str:
@@ -266,11 +277,27 @@ def collect() -> dict[str, object]:
     }
 
 
-def render_text(data: dict[str, object]) -> str:
-    lines = ["=== SERVER INFO (public/system only) ==="]
+def _short(value: object, width: int = 48) -> str:
+    text = str(value).replace("\n", " ")
+    return text if len(text) <= width else text[: width - 3] + "..."
+
+
+def render_text(data: dict[str, object], color: bool = False) -> str:
+    """Neofetch-style English report: logo on the left, facts on the right."""
+    cyan = "\033[36m" if color else ""
+    bold = "\033[1m" if color else ""
+    reset = "\033[0m" if color else ""
+    host = str(data.get("hostname", "host"))
+    info = [f"{bold}rix@{host}{reset}", "-" * (len(host) + 4)]
     for key, label in LABELS.items():
         if key in data:
-            lines.append(f"{label} ({key}): {data[key]}")
+            info.append(f"{cyan}{label}:{reset} {_short(data[key])}")
+    rows = max(len(LOGO), len(info))
+    lines = []
+    for i in range(rows):
+        left = LOGO[i] if i < len(LOGO) else ""
+        right = info[i] if i < len(info) else ""
+        lines.append(f"{left:<32}{right}".rstrip())
     return "\n".join(lines)
 
 
@@ -278,10 +305,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print read-only public/system server information")
     parser.add_argument("--json", action="store_true", help="JSON output only")
     parser.add_argument("--text", action="store_true", help="readable text output only")
+    parser.add_argument("--no-color", action="store_true", help="disable ANSI colors in text mode")
     args = parser.parse_args(argv)
     data = collect()
     if not args.json:
-        print(render_text(data))
+        print(render_text(data, color=sys.stdout.isatty() and not args.no_color))
     if not args.text:
         print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
     return 0

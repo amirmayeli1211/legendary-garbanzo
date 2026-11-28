@@ -45,5 +45,6 @@ def test_json_and_text_cli_modes(monkeypatch, capsys):
 
     assert server_info.main(["--text"]) == 0
     text = capsys.readouterr().out
-    assert "SERVER INFO" in text
-    assert "hostname" in text and "public_ip" in text
+    assert "rix@" in text
+    assert "Host:" in text and "Public IP:" in text
+    assert not any("\u0600" <= ch <= "\u06FF" for ch in text)
