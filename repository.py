@@ -335,6 +335,20 @@ class Repository:
             raise ApiError("NOT_FOUND", "پروکسی اسپانسر یافت نشد")
         return self._public_sponsored(dict(row))
 
+    def get_sponsored_secret(self, item_id: int) -> str:
+        """Raw secret for the admin-only shareable link/QR endpoint.
+
+        Never returned by list/get endpoints: those go through
+        ``_public_sponsored`` which strips ``secret``. Only the QR route may
+        read it, and it is not logged or echoed to the public proxy list.
+        """
+        row = self.conn.execute(
+            "SELECT secret FROM sponsored_proxies WHERE id=?", (item_id,)
+        ).fetchone()
+        if row is None:
+            raise ApiError("NOT_FOUND", "پروکسی اسپانسر یافت نشد")
+        return str(row["secret"])
+
     def update_sponsored(self, item_id: int, **fields: Any) -> dict[str, Any]:
         self.get_sponsored(item_id)
         allowed = {"name", "host", "port", "secret", "secret_masked", "sponsor_id",

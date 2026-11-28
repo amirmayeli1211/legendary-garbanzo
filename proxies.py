@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from errors import ApiError
 from validation import parse_iso, port, secret, text, utcnow, safe_int
 from deps import require_auth
+from secret import build_link
 
 router = APIRouter(prefix="/api/v1/proxies", tags=["proxies"])
 
@@ -105,5 +106,5 @@ async def proxy_link(proxy_id: int, request: Request) -> JSONResponse:
     uid = safe_int(request.query_params["user_id"], "value")
     proxy = ctx.repo.get_proxy(proxy_id)
     user = ctx.repo.get_user(uid, include_secret=True)
-    return JSONResponse({"url": f"tg://proxy?server={proxy['host']}&port={proxy['port']}"
-                                f"&secret={user['secret']}"})
+    url = build_link(proxy["host"], proxy["port"], user["secret"], scheme="https")
+    return JSONResponse({"url": url})

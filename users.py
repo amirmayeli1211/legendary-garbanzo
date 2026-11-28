@@ -14,6 +14,7 @@ from validation import (
 from repository import GB, Repository
 from deps import require_auth
 from qr import qr_data_url
+from secret import build_link
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -186,7 +187,10 @@ def _link(repo: Repository, user_id: int, proxy_id: int | None) -> str:
     if target is None:
         raise ApiError("NOT_FOUND", "پراکسی یافت نشد")
     user = repo.get_user(user_id, include_secret=True)
-    return f"tg://proxy?server={target['host']}&port={target['port']}&secret={user['secret']}"
+    # https://t.me/proxy is the canonical one-click form: it works when the
+    # link is opened in a browser or pasted into any chat, not only where a
+    # Telegram OS handler for tg:// is registered.
+    return build_link(target["host"], target["port"], user["secret"], scheme="https")
 
 
 @router.get("/{user_id}/link")

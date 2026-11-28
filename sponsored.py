@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from validation import mask_secret, parse_iso, port, positive_int, secret, text, utcnow, safe_int
 from deps import require_auth
 from qr import qr_data_url
+from secret import build_link
 
 router = APIRouter(prefix="/api/v1", tags=["sponsored"])
 
@@ -112,13 +113,13 @@ async def extend_sponsored(item_id: int, request: Request) -> JSONResponse:
 
 @router.get("/sponsored-proxies/{item_id}/qr")
 async def sponsored_qr(item_id: int, request: Request) -> JSONResponse:
-    from users import _link
     require_auth(request)
     repo = request.app.state.repo
     item = repo.get_sponsored(item_id)
-    from proxies import router as proxy_router  # noqa: F401  (shared helpers only)
-    url = (f"tg://proxy?server={item['host']}&port={item['port']}"
-           f"&secret={item['secret_masked']}")
+    # The shareable link must carry the real secret. `secret_masked` is a
+    # log-safe display value and is not a usable MTProxy credential.
+    raw_secret = repo.get_sponsored_secret(item_id)
+    url = build_link(item["host"], item["port"], raw_secret, scheme="https")
     return JSONResponse({"url": url, "qr_data": qr_data_url(url)})
 
 
