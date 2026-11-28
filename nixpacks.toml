@@ -1,7 +1,8 @@
-# Fallback if Railway's builder is switched from docker back to nixpacks.
+# Primary builder on this Railway account: the Dockerfile builder fails at
+# BUILD_IMAGE here, while nixpacks built the original service successfully.
 # nixPkgs alone does not put OpenSSL headers on gcc's include path; aptPkgs does.
 [phases.setup]
-aptPkgs = ["build-essential", "libssl-dev", "zlib1g-dev", "git", "curl"]
+aptPkgs = ["build-essential", "libssl-dev", "zlib1g-dev", "git", "curl", "ca-certificates"]
 
 [phases.build]
 cmds = ["sh install_mtproxy.sh"]

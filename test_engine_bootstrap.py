@@ -38,11 +38,18 @@ def test_script_uses_upstream_binary_location():
     assert "$SRC/objs/bin/mtproto-proxy" in script
 
 
-def test_script_uses_apt_pkgs_fallback():
+def test_railway_uses_nixpacks_builder():
+    # The Docker builder fails at BUILD_IMAGE on this Railway account.
+    railway = (ROOT / "railway.toml").read_text(encoding="utf-8")
+    assert 'builder = "nixpacks"' in railway
+
+
+def test_nixpacks_installs_dev_headers_at_build():
     # Nix packages alone do not expose openssl headers to gcc.
     nixpacks = (ROOT / "nixpacks.toml").read_text(encoding="utf-8")
     assert "aptPkgs" in nixpacks
     assert "libssl-dev" in nixpacks
+    assert "zlib1g-dev" in nixpacks
 
 
 def test_daemon_upstream_matches_engine_flag():

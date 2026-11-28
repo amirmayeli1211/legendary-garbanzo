@@ -1,5 +1,5 @@
 [build]
-builder = "docker"
+builder = "nixpacks"
 
 [deploy]
 startCommand = "sh install_mtproxy.sh && python -m uvicorn main:app --host 0.0.0.0 --port $PORT"
