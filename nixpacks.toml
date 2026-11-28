@@ -2,10 +2,10 @@
 # BUILD_IMAGE here, while nixpacks built the original service successfully.
 # nixPkgs alone does not put OpenSSL headers on gcc's include path; aptPkgs does.
 [phases.setup]
-aptPkgs = ["build-essential", "libssl-dev", "zlib1g-dev", "git", "curl", "ca-certificates"]
+aptPkgs = ["build-essential", "libssl-dev", "zlib1g-dev", "git", "curl", "ca-certificates", "unzip"]
 
 [phases.build]
-cmds = ["sh install_mtproxy.sh"]
+cmds = ["sh install_mtproxy.sh", "sh install_xray.sh"]
 
 [start]
-cmd = "sh install_mtproxy.sh && python -m uvicorn main:app --host 0.0.0.0 --port $PORT"
+cmd = "sh install_mtproxy.sh && sh install_xray.sh && python -m uvicorn main:app --host 0.0.0.0 --port 8081"

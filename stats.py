@@ -1,6 +1,7 @@
 """Sections 2.6 — stats, health, logs, settings, budget."""
 from __future__ import annotations
 
+import os
 import time
 
 from fastapi import APIRouter, Request
@@ -33,12 +34,17 @@ async def health(request: Request) -> JSONResponse:
     repo = request.app.state.repo
     db_ok = repo.conn.execute("SELECT 1").fetchone()[0] == 1
     budget = repo.budget()
+    volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
+    volume_ok = os.path.ismount(volume_path)
     return JSONResponse({
         "status": "ok" if db_ok else "degraded",
         "db": db_ok,
-        "volume": True,
+        "volume": volume_ok,
+        "volume_path": volume_path,
         "engine": request.app.state.engine_status(),
         "daemon": request.app.state.daemon_status(),
+        "xray": request.app.state.xray_status(),
+        "caddy": request.app.state.caddy_status(),
         "tcp_port": request.app.state.tcp_port,
         "policy": (request.app.state.policy.snapshot()
                    if request.app.state.policy is not None

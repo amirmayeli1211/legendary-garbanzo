@@ -1,0 +1,16 @@
+{
+	admin off
+	auto_https off
+	grace_period 1s
+}
+
+:{$PORT} {
+	# WebSocket upgrade for the main Railway HTTPS domain goes to Xray.
+	handle {$XRAY_WS_PATH}* {
+		reverse_proxy 127.0.0.1:10000
+	}
+	# Everything else is the real RIX MTProxy panel.
+	handle {
+		reverse_proxy 127.0.0.1:8081
+	}
+}

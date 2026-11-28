@@ -18,6 +18,12 @@
 - اختیاری: `MTPROXY_BIN` (پیشفرض `/opt/mtproxy/bin/mtproto-proxy`) و `MTPROXY_DATA_DIR` (پیشفرض `/app/data/mtproxy`) — بوتاسترپ و `engine.py` هر دو از همان متغیرها استفاده میکنند.
 - اختیاری: `MTPROXY_SECRETS` — لیست secretهای ۳۲ کاراکتر hex با جداکننده کاما یا نقطهویرگول. وقتی باینری، فایلهای runtime و حداقل یک secret معتبر موجود باشند، `EngineSupervisor` هنگام startup موتور را راهاندازی میکند؛ در غیر اینصورت دیپلای موفق میشود و `/health` مقدار `engine=unavailable` برمیگرداند.
 
+## نسخه جدید — Xray VLESS + WebSocket روی دامنه اصلی
+- مسیر دوم (`xray`): `https://rix-mtproxy-production.up.railway.app:443` → لبه TLS ریلوی → **Caddy** روی `$PORT` → `/ws-...` به **Xray VLESS+WS** (127.0.0.1:10000)، بقیه مسیرها به پنل (127.0.0.1:8081).
+- دلیل: شبکههایی که الگوی `*.proxy.rlwy.net` را فیلتر میکنند میتوانند از دامنه اصلی استفاده کنند. کلاینت باید Xray/V2Ray (مثل v2rayNG) باشد؛ تلگرام از VLESS پشتیبانی نمیکند و مسیر MTProto قدیمی همجنان فعال است.
+- متغیرها: `XRAY_UUID` (شناسه مشتری)، `XRAY_WS_PATH`، `PANEL_PORT=8081`. باینرهای پینشده Xray v26.11.9 و Caddy v2.11.4 توسط `install_xray.sh` موقع build نصب میشوند.
+- لینک و QR ساختهشده پنل نشانی `vless://...@domain:443?security=tls&type=ws&path=...` است و تنها با احراز هویت مدیر قابل خواندن است.
+
 ## اجرا
 ```bash
 sh install_mtproxy.sh

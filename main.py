@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import bootstrap as runtime_bootstrap
+import xray
 from errors import ApiError, api_error_handler, error_payload
 from rate_limit import RateLimiter
 from security import hash_password, require_env
@@ -51,6 +52,8 @@ class AppState:
         self.engine: EngineSupervisor | None = None
         self.store: SQLiteStore | None = None
         self.env_secrets: list[str] = []
+        self.xray_procs: list[asyncio.subprocess.Process] = []
+        self.xray_configured = False
         self.tcp_port = int(os.environ.get("RAILWAY_TCP_APPLICATION_PORT", "8443"))
         self.session_secret = ""
         self.admin_username = "admin"
@@ -67,6 +70,14 @@ class AppState:
 
     def daemon_status(self) -> str:
         return "ready" if self.policy is not None and self.policy.running else "unavailable"
+
+    def xray_status(self) -> str:
+        return ("ready" if len(self.xray_procs) >= 1
+                and self.xray_procs[0].returncode is None else "unavailable")
+
+    def caddy_status(self) -> str:
+        return ("ready" if len(self.xray_procs) >= 2
+                and self.xray_procs[1].returncode is None else "unavailable")
 
     def worker_status(self) -> dict[str, bool]:
         return {t.get_coro().__name__: not t.done() for t in self._tasks}
@@ -144,6 +155,19 @@ async def lifespan(app: FastAPI):
         log.error("policy daemon failed to start: %s", exc)
         state.policy = None
 
+    # New main-domain version: Caddy on $PORT routes WS traffic to Xray's
+    # VLESS+WS listener and everything else to this panel on PANEL_PORT.
+    # The MTProxy TCP proxy path above stays fully intact.
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            state.xray_procs, _cfg = await xray.start_processes()
+            state.xray_configured = True
+            log.info("xray/caddy ready: VLESS WS on %s", _cfg.ws_path)
+        except Exception as exc:
+            log.error("xray/caddy unavailable: %s", exc)
+            await xray.stop_processes(state.xray_procs)
+            state.xray_procs = []
+
     # Bootstrap admin from ADMIN_PASSWORD; rotation invalidates sessions.
     password = require_env("ADMIN_PASSWORD")
     state.repo.ensure_admin(state.admin_username, hash_password(password))
@@ -161,6 +185,9 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if state.xray_procs:
+            await xray.stop_processes(state.xray_procs)
+            state.xray_procs = []
         if state.engine is not None:
             await state.engine.stop()
         if state.policy is not None:
@@ -202,8 +229,8 @@ def create_app() -> FastAPI:
         log.exception("unhandled error")
         return JSONResponse(error_payload("INTERNAL", "خطای داخلی"), status_code=500)
 
-    import auth, proxies, sponsored, sponsors, stats, users
-    for module in (auth, users, proxies, sponsors, sponsored, stats):
+    import auth, proxies, sponsored, sponsors, stats, users, xray_api
+    for module in (auth, users, proxies, sponsors, sponsored, stats, xray_api):
         app.include_router(module.router)
 
     @app.get("/api/v1/health", include_in_schema=False)

@@ -10,9 +10,9 @@
   const pages = [
     ['dashboard','Dashboard','▦'], ['users','Users','👤'], ['create-user','Create User','+'],
     ['proxies','Proxies','⇄'], ['sponsored','Sponsored Proxies','★'], ['sponsors','Sponsors','◈'],
-    ['servers','Servers','▤'], ['traffic','Traffic Statistics','▥'], ['logs','Activity Logs','≡'], ['settings','Settings','⚙']
+    ['servers','Servers','▤'], ['xray','Xray / WebSocket','⟐'], ['traffic','Traffic Statistics','▥'], ['logs','Activity Logs','≡'], ['settings','Settings','⚙']
   ];
-  const fa = {'dashboard':'داشبورد','users':'کاربران','create-user':'ساخت کاربر','proxies':'پراکسیها','sponsored':'پروکسیهای اسپانسر','sponsors':'اسپانسرها','servers':'سرورها','traffic':'آمار ترافیک','logs':'فعالیتها','settings':'تنظیمات'};
+  const fa = {'dashboard':'داشبورد','users':'کاربران','create-user':'ساخت کاربر','proxies':'پراکسیها','sponsored':'پروکسیهای اسپانسر','sponsors':'اسپانسرها','servers':'سرورها','xray':'ایکسری / وبسوکت','traffic':'آمار ترافیک','logs':'فعالیتها','settings':'تنظیمات'};
   const subs = {'dashboard':'نمای کلی سرویس و مصرف بودجه','users':'مدیریت اشتراکها، حجم و انقضاء','proxies':'پراکسیهای MTProto و سلامت آنها','sponsored':'فهرست عمومی پروکسیهای اسپانسر'};
 
   function nav() {
@@ -116,6 +116,16 @@
     else if (page==='servers') {
       const d=await get('/health/servers');
       V.innerHTML='<div class="card"><h2>سلامت سرورها</h2>'+table(['پراکسی','وضعیت','آخرین بررسی','خطا'],(d.items||[]).map(x=>`<tr><td>#${x.proxy_id}</td><td>${badge(x.reachable?'active':'غیرفعال')}</td><td>${date(x.last_check)}</td><td>${esc(x.error||'—')}</td></tr>`))+'</div>';
+    }
+    else if (page==='xray') {
+      const [s,l]=await Promise.all([get('/xray/status'),get('/xray/link')]);
+      const p=l.public||{};
+      V.innerHTML='<div class="grid two"><div class="card"><h2>اتصال از دامنه اصلی</h2>'+
+        '<p class="muted">VLESS + WebSocket روی دامنه Railway · مناسب شبکههایی که دامنه پروکسی را فیلتر میکنند</p>'+
+        `<p>Xray: ${badge(s.xray)} · Caddy: ${badge(s.caddy)} · دامنه: ${esc(p.domain||'—')} · مسیر: ${esc(p.ws_path||'—')}</p>`+
+        `<p class="secret" dir="ltr" style="word-break:break-all">${esc(l.url)}</p>`+
+        `<img src="${esc(l.qr_data)}" alt="QR" style="width:180px;height:180px"></div>`+
+        '<div class="card"><h2>راهنما</h2><p class="muted">لینک را در مشتری Xray مانند v2rayNG / NekoRay وارد کنید. TLS توسطRailway پایان مییابد؛ پورت 443 و مسیر وبسوکت همان است که بالا نمایش داده شده است.</p></div></div>';
     }
     else if (page==='traffic') {
       const to=new Date().toISOString(), from=new Date(Date.now()-7*864e5).toISOString();

@@ -2,4 +2,4 @@
 builder = "nixpacks"
 
 [deploy]
-startCommand = "sh install_mtproxy.sh && python -m uvicorn main:app --host 0.0.0.0 --port $PORT"
+startCommand = "sh install_mtproxy.sh && sh install_xray.sh && python -m uvicorn main:app --host 0.0.0.0 --port 8081"
