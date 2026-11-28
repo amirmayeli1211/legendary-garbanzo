@@ -6,6 +6,12 @@ from pathlib import Path
 from conftest import login, csrf
 
 
+def test_csp_allows_inline_styles_used_by_charts(client):
+    r = client.get("/")
+    csp = r.headers["content-security-policy"]
+    assert "style-src 'self' 'unsafe-inline'" in csp, "chart/bar inline styles get blocked"
+
+
 def test_hidden_modal_cannot_cover_login(client):
     css = (Path(__file__).parent / "ui_styles.css").read_text()
     assert "[hidden]{display:none!important}" in css, "modal overlay would block clicks"
