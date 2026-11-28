@@ -159,13 +159,27 @@ def create_app() -> FastAPI:
     async def alias_health(request: Request):
         return await stats.health(request)
 
-    static_dir = Path(__file__).resolve().parent / "static"
+    # The flat deliverable keeps its UI at ui_index.html / ui_app.js /
+    # ui_styles.css rather than inside a static/ folder. Serve those files
+    # explicitly so "/" is a real login page instead of a 404.
+    ui_dir = Path(__file__).resolve().parent
+    ui_assets = {
+        "/static/styles.css": ("ui_styles.css", "text/css"),
+        "/static/app.js": ("ui_app.js", "application/javascript"),
+    }
+
+    for route, (filename, media_type) in ui_assets.items():
+        @app.get(route, include_in_schema=False)
+        async def ui_asset(filename=filename, media_type=media_type) -> FileResponse:
+            return FileResponse(str(ui_dir / filename), media_type=media_type)
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(str(ui_dir / "ui_index.html"))
+
+    static_dir = ui_dir / "static"
     if static_dir.is_dir():
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-
-        @app.get("/", include_in_schema=False)
-        async def index() -> FileResponse:
-            return FileResponse(str(static_dir / "index.html"))
 
     return app
 
