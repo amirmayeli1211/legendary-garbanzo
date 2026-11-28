@@ -1,7 +1,20 @@
 """Regression tests for the flat UI assets (root must not be a 404)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from conftest import login, csrf
+
+
+def test_hidden_modal_cannot_cover_login(client):
+    css = (Path(__file__).parent / "ui_styles.css").read_text()
+    assert "[hidden]{display:none!important}" in css, "modal overlay would block clicks"
+
+
+def test_boot_checks_auth_before_loading_pages(client):
+    js = (Path(__file__).parent / "ui_app.js").read_text()
+    boot = js.split("async function boot()", 1)[1].split("function loginScreen()", 1)[0]
+    assert boot.index("/auth/me") < boot.index("go("), "dashboard 401s before the auth check"
 
 
 def test_root_serves_login_page(client):

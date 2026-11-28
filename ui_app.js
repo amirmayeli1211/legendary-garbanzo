@@ -135,9 +135,13 @@
   }
 
   async function boot() {
-    nav(); go(location.hash.slice(1)||'dashboard');
-    try { const me=await get('/auth/me'); if(!me.authenticated) throw 0; }
-    catch(_) { loginScreen(); }
+    nav();
+    let authenticated = false;
+    try { const me = await get('/auth/me'); authenticated = !!me.authenticated; } catch(_) {}
+    // Check the session before loading any page. Loading the dashboard first
+    // produced a burst of 401s and a red error notice over the login form.
+    if (authenticated) go(location.hash.slice(1)||'dashboard');
+    else loginScreen();
     loadBudget();
   }
   function loginScreen() {
