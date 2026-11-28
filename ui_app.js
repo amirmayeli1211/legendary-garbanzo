@@ -130,7 +130,7 @@
     else if (page==='settings') {
       const [s,b]=await Promise.all([get('/settings'),get('/health/budget')]);
       V.innerHTML='<div class="grid two"><div class="card"><h2>تنظیمات</h2><pre dir="ltr" style="white-space:pre-wrap">'+esc(JSON.stringify(s,null,2))+'</pre></div>'+
-        '<div class="card"><h2>محدودیت Railway</h2><p class="muted">اعداد تخمینیاند و تست عملی نشدهاند</p><pre dir="ltr">'+esc(JSON.stringify(b,null,2))+'</pre></div></div>';
+        '<div class="card"><h2>محدودیت Railway</h2><p class="muted">برآورد هزینه بر اساس ترافیک واقعی ثبتشده</p><pre dir="ltr">'+esc(JSON.stringify(b,null,2))+'</pre></div></div>';
     }
   }
 

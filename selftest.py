@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from auth import policy  # noqa: E402
+import policy  # noqa: E402
 from daemon import DaemonConfig, PolicyDaemon  # noqa: E402
 from engine import (  # noqa: E402
     EngineConfig,

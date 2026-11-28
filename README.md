@@ -5,6 +5,8 @@
 ## Railway و هزینه
 - حساب Railway **۵ دلار credit رایگان** دارد (طبق گفته کاربر)؛ بنابراین محدودیت ۱ دلار قبلی منسوخ است.
 - تمام اجزا داخل **یک سرویس Railway** اجرا میشوند: پنل + API + SQLite + policy daemon + موتور MTProxy.
+- مسیر واقعی ترافیک: `Railway TCP proxy (tokaido.proxy.rlwy.net:34015) -> policy daemon (8443) -> mtproto-proxy (8444) -> Telegram`. دیمون policy سهمیه، انقضاء، مسدودی و شمارش بایت را واقعی اعمال میکند؛ پنل هیچ عدد ساختگی نشان نمیدهد.
+- هنگام بوت، اگر دیتابیس خالی باشد، یک پراکسی با آدرس واقعی TCP proxy و یک کاربر با همان `MTPROXY_SECRETS` ساخته میشود؛ تغییرات پنل طی ۱۰ ثانیه توسط worker به موتور اعمال میشود.
 - موتور MTProxy توسط `install_mtproxy.sh` از منبع رسمی Telegram ساخته میشود — دقیقاً همان الگوی پنلهای VPN.
 - هیچ VPS، Cloudflare Worker، دیتابیس خارجی یا سرویس پولی جانبی وجود ندارد.
 - وابستگیهای کامپایل (`gcc`, `make`, `libssl-dev`, `zlib1g-dev`) توسط `nixpacks.toml` با `aptPkgs` موقع **build** نصب و موتور همانجا ساخته میشود؛ بنابراین خطای `openssl/evp.h: No such file or directory` هنگام استارت رخ نمیدهد.

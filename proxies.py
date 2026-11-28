@@ -82,6 +82,7 @@ async def health_check(proxy_id: int, request: Request) -> JSONResponse:
         error = type(exc).__name__
     latency = int((time.monotonic() - start) * 1000)
     checked = utcnow()
+    ctx.repo.record_health(proxy["id"], reachable, latency, checked, error)
     if not reachable:
         raise ApiError("UPSTREAM_UNAVAILABLE",
                        "پراکسی در دسترس نیست", request_id=ctx.request_id)

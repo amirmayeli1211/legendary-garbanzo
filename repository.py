@@ -405,6 +405,18 @@ class Repository:
             "SELECT * FROM health_state ORDER BY proxy_id"
         ).fetchall()] if self._table_exists("health_state") else []
 
+    def record_health(self, proxy_id: int, reachable: bool,
+                      latency_ms: int | None, checked: str,
+                      error: str | None) -> None:
+        self.conn.execute(
+            "INSERT INTO health_state(proxy_id, reachable, latency_ms, last_check, error) "
+            "VALUES(?,?,?,?,?) ON CONFLICT(proxy_id) DO UPDATE SET "
+            "reachable=excluded.reachable, latency_ms=excluded.latency_ms, "
+            "last_check=excluded.last_check, error=excluded.error",
+            (proxy_id, 1 if reachable else 0, latency_ms, checked, error),
+        )
+        self.conn.commit()
+
     def _table_exists(self, name: str) -> bool:
         return self.conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
