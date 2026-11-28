@@ -29,6 +29,35 @@ CLEANUP_INTERVAL = 300
 BUDGET_INTERVAL = 60
 BUDGET_THRESHOLD = 0.90  # stop heartbeat near $1 to avoid charges
 SECRET_SYNC_INTERVAL = 5.0
+HEALTH_INTERVAL = 60
+
+
+async def proxy_health_worker(repo: Repository) -> None:
+    """Record real TCP reachability of every enabled proxy every minute."""
+    import socket
+    import time
+    from validation import utcnow
+    while True:
+        try:
+            for proxy in repo.list_proxies():
+                if not proxy.get("enabled"):
+                    continue
+                start = time.monotonic()
+                reachable, error = False, None
+                try:
+                    with socket.create_connection(
+                        (proxy["host"], int(proxy["port"])), timeout=3
+                    ):
+                        reachable = True
+                except OSError as exc:
+                    error = type(exc).__name__
+                repo.record_health(
+                    int(proxy["id"]), reachable,
+                    int((time.monotonic() - start) * 1000), utcnow(), error,
+                )
+        except Exception as exc:
+            log.warning("proxy health worker failed: %s", type(exc).__name__)
+        await asyncio.sleep(HEALTH_INTERVAL)
 
 
 async def secret_sync(state, initial: list[str]) -> None:

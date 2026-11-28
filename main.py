@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+import bootstrap as runtime_bootstrap
 from errors import ApiError, api_error_handler, error_payload
 from rate_limit import RateLimiter
 from security import hash_password, require_env
@@ -83,6 +84,15 @@ async def lifespan(app: FastAPI):
     conn.row_factory = sqlite3.Row
     ensure_schema(conn)
     state.repo = Repository(conn)
+    # Provision the first real proxy/user from the deployed Railway TCP
+    # endpoint and MTPROXY_SECRETS. Idempotent: an existing DB is never replaced.
+    proxy = None
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            proxy = runtime_bootstrap.ensure_runtime(state.repo)
+            log.info("runtime proxy ready: %s:%s", proxy["host"], proxy["port"])
+        except Exception:
+            log.exception("runtime provisioning failed; panel still boots")
     # The policy daemon is the only public TCP entry point. Railway forwards
     # RAILWAY_TCP_APPLICATION_PORT (443) into this container, so the daemon must
     # bind exactly that port; binding 8443 leaves the TCP proxy with no backend.
@@ -90,7 +100,10 @@ async def lifespan(app: FastAPI):
     # connection_state.proxy_id is NOT NULL. Give the daemon a real proxy from
     # the panel; without it every accepted handshake crashes before upstream.
     proxies = state.repo.list_proxies()
-    default_proxy_id = proxies[0]["id"] if proxies else None
+    default_proxy_id = (
+        int(proxy["id"]) if proxy and proxy.get("id")
+        else (proxies[0]["id"] if proxies else None)
+    )
     if default_proxy_id is None:
         log.warning("no proxy configured: TCP clients will be denied until one is added")
     store = SQLiteStore(state.db_path, proxy_id=default_proxy_id)
@@ -142,6 +155,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(tasks.connection_cleanup(state.repo, state.policy), name="cleanup"),
         asyncio.create_task(tasks.budget_monitor(state), name="budget"),
         asyncio.create_task(tasks.secret_sync(state, bootstrap), name="secret_sync"),
+        asyncio.create_task(tasks.proxy_health_worker(state.repo), name="proxy_health"),
     ]
     log.info("RIX MTProxy Manager started — %d workers", len(state._tasks))
     try:
