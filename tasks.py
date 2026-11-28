@@ -1,0 +1,102 @@
+"""All periodic workers for the single Railway service.
+
+Every worker is a plain async coroutine started by app.main.wiring. Nothing here
+runs at import time, so importing the package for tests is side-effect free.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+
+from validation import utcnow
+from repository import Repository
+import stats
+
+log = logging.getLogger("rix.workers")
+
+
+def request_like(state):
+    """Minimal request facade for in-process health generation."""
+    class R:
+        app = type("A", (), {"state": state})()
+    return R()
+
+HEARTBEAT_INTERVAL = 60
+ROLLUP_INTERVAL = 60
+EXPIRY_INTERVAL = 30
+CLEANUP_INTERVAL = 300
+BUDGET_INTERVAL = 60
+BUDGET_THRESHOLD = 0.90  # stop heartbeat near $1 to avoid charges
+
+
+async def heartbeat(state) -> None:
+    """Loopback GET /health every 60s — never counted as user traffic."""
+    import httpx
+    while True:
+        try:
+            budget = state.repo.budget()
+            if not budget["heartbeat_enabled"]:
+                await asyncio.sleep(BUDGET_INTERVAL)
+                continue
+            # In-process heartbeat: a real response generation on the loopback
+            # event loop keeps outbound packets flowing without depending on a
+            # hard-coded bind port ( Railway injects $PORT at runtime ).
+            response = await stats.health(request_like(state))
+            if response.status_code == 200:
+                state.heartbeat_last_at = utcnow()
+        except Exception as exc:
+            log.warning("heartbeat failed: %s", type(exc).__name__)
+        await asyncio.sleep(HEARTBEAT_INTERVAL)
+
+
+async def expiry_worker(repo: Repository, policy=None) -> None:
+    """Mark expired users. Live sockets are aborted by NETMASTER's policy daemon."""
+    while True:
+        try:
+            rows = repo.conn.execute(
+                "SELECT id FROM users WHERE status='active' AND expires_at<=? AND deleted_at IS NULL",
+                (utcnow(),),
+            ).fetchall()
+            for row in rows:
+                repo.update_user(row["id"], status="expired")
+                repo.log(None, "USER_EXPIRED", "user", row["id"], None, {})
+        except Exception as exc:
+            log.warning("expiry worker failed: %s", type(exc).__name__)
+        await asyncio.sleep(EXPIRY_INTERVAL)
+
+
+async def traffic_rollup(repo: Repository) -> None:
+    """Rebuild the users.traffic_used_bytes cache from the source of truth."""
+    while True:
+        try:
+            repo.rebuild_user_cache()
+        except Exception as exc:
+            log.warning("rollup failed: %s", type(exc).__name__)
+        await asyncio.sleep(ROLLUP_INTERVAL)
+
+
+async def connection_cleanup(repo: Repository, policy=None) -> None:
+    """Purge stale sessions; connection state is managed by the policy daemon."""
+    while True:
+        try:
+            repo.purge_expired_sessions()
+        except Exception as exc:
+            log.warning("cleanup failed: %s", type(exc).__name__)
+        await asyncio.sleep(CLEANUP_INTERVAL)
+
+
+async def budget_monitor(state) -> None:
+    """Track estimated spend and stop heartbeat before the $1 limit is hit."""
+    while True:
+        try:
+            budget = state.repo.budget()
+            # Spend estimate is provided by the deployment layer (not measured here).
+            # Worker only enforces the threshold on whatever value has been recorded.
+            if budget["spent_usd"] >= budget["threshold_usd"] and budget["heartbeat_enabled"]:
+                state.repo.set_budget(budget["spent_usd"], budget["egress_gb"], 0)
+                state.repo.log(None, "HEARTBEAT_STOPPED", "budget", None, None,
+                               {"spent_usd": budget["spent_usd"]})
+        except Exception as exc:
+            log.warning("budget monitor failed: %s", type(exc).__name__)
+        await asyncio.sleep(BUDGET_INTERVAL)
