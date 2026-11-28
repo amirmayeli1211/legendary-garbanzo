@@ -13,6 +13,7 @@ from validation import (
 )
 from repository import GB, Repository
 from deps import require_auth
+from qr import qr_data_url
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -193,10 +194,4 @@ async def user_link(user_id: int, request: Request) -> JSONResponse:
     ctx = require_auth(request)
     pid = safe_int(request.query_params["proxy_id"], "value") if "proxy_id" in request.query_params else None
     url = _link(ctx.repo, user_id, pid)
-    import qrcode
-    import io
-    import base64
-    buf = io.BytesIO()
-    qrcode.make(url).save(buf, format="PNG")
-    return JSONResponse({"url": url, "qr_data": "data:image/png;base64," +
-                         base64.b64encode(buf.getvalue()).decode("ascii")})
+    return JSONResponse({"url": url, "qr_data": qr_data_url(url)})

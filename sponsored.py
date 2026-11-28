@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from validation import mask_secret, parse_iso, port, positive_int, secret, text, utcnow, safe_int
 from deps import require_auth
+from qr import qr_data_url
 
 router = APIRouter(prefix="/api/v1", tags=["sponsored"])
 
@@ -118,11 +119,7 @@ async def sponsored_qr(item_id: int, request: Request) -> JSONResponse:
     from proxies import router as proxy_router  # noqa: F401  (shared helpers only)
     url = (f"tg://proxy?server={item['host']}&port={item['port']}"
            f"&secret={item['secret_masked']}")
-    import base64, io, qrcode
-    buf = io.BytesIO()
-    qrcode.make(url).save(buf, format="PNG")
-    return JSONResponse({"url": url, "qr_data": "data:image/png;base64," +
-                         base64.b64encode(buf.getvalue()).decode("ascii")})
+    return JSONResponse({"url": url, "qr_data": qr_data_url(url)})
 
 
 @router.get("/public/proxies")

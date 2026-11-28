@@ -77,7 +77,7 @@
           if(a==='renew'){const days=prompt('تعداد روزها','30');if(!days)return;await post(`/users/${id}/renew`,{days:Number(days)});}
           if(a==='block') await post(`/users/${id}/block`);
           if(a==='del'){if(!confirm('حذف نرم کاربر؟'))return;await del(`/users/${id}`);}
-          if(a==='link'){const l=await get(`/users/${id}/link`);modal(`<h2>لینک اتصال</h2><p class="secret">${esc(l.url)}</p><button class="btn ghost" data-close>بستن</button>`);return;}
+          if(a==='link'){const l=await get(`/users/${id}/link`);modal(`<h2>لینک اتصال</h2><p class="secret">${esc(l.url)}</p><img src="${esc(l.qr_data)}" alt="QR" style="width:180px;height:180px"><button class="btn ghost" data-close>بستن</button>`);return;}
           notice('عملیات موفق',true);go('users');
         } catch(e){notice(e.message);}
       });
@@ -110,7 +110,7 @@
       V.innerHTML='<div class="card"><h2>'+fa[page]+'</h2>'+table(cols,rows)+'</div>';
       if(page==='sponsored') V.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{try{
         if(b.dataset.act==='toggle'){await post(`/sponsored-proxies/${b.dataset.id}/toggle`);go('sponsored');}
-        else {const q=await get(`/sponsored-proxies/${b.dataset.id}/qr`);modal(`<h2>QR / لینک</h2><p class="secret">${esc(q.url)}</p><p class="muted">${esc(q.qr_data||'')}</p><button class="btn ghost" data-close>بستن</button>`);}
+        else {const q=await get(`/sponsored-proxies/${b.dataset.id}/qr`);modal(`<h2>QR / لینک</h2><p class="secret">${esc(q.url)}</p><img src="${esc(q.qr_data)}" alt="QR" style="width:180px;height:180px"><button class="btn ghost" data-close>بستن</button>`);}
       }catch(e){notice(e.message);}});
     }
     else if (page==='servers') {
