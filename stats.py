@@ -38,6 +38,8 @@ async def health(request: Request) -> JSONResponse:
         "db": db_ok,
         "volume": True,
         "engine": request.app.state.engine_status(),
+        "daemon": request.app.state.daemon_status(),
+        "tcp_port": request.app.state.tcp_port,
         "workers": request.app.state.worker_status(),
         "uptime_s": int(time.monotonic() - request.app.state.started_at),
         "heartbeat_last_at": request.app.state.heartbeat_last_at,

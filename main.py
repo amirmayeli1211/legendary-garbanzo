@@ -25,7 +25,8 @@ from repository import Repository
 from daemon import DaemonConfig, PolicyDaemon
 from engine import (EngineConfig, EngineConfigError, EngineSupervisor,
                     engine_secrets, missing_engine_assets)
-from store import SQLiteStore
+from store import SQLiteStore, StoreSchemaError
+from secret import is_padded, validate_secret
 import tasks
 
 logging.basicConfig(level=logging.INFO)
@@ -47,6 +48,9 @@ class AppState:
         self.repo: Repository | None = None
         self.policy: PolicyDaemon | None = None
         self.engine: EngineSupervisor | None = None
+        self.store: SQLiteStore | None = None
+        self.env_secrets: list[str] = []
+        self.tcp_port = int(os.environ.get("RAILWAY_TCP_APPLICATION_PORT", "8443"))
         self.session_secret = ""
         self.admin_username = "admin"
         self.session_ttl_hours = 12
@@ -59,6 +63,9 @@ class AppState:
 
     def engine_status(self) -> str:
         return "ready" if self.engine is not None and self.engine.running else "unavailable"
+
+    def daemon_status(self) -> str:
+        return "ready" if self.policy is not None and self.policy.running else "unavailable"
 
     def worker_status(self) -> dict[str, bool]:
         return {t.get_coro().__name__: not t.done() for t in self._tasks}
@@ -76,28 +83,46 @@ async def lifespan(app: FastAPI):
     conn.row_factory = sqlite3.Row
     ensure_schema(conn)
     state.repo = Repository(conn)
-    # EngineConfig reads the same MTPROXY_* env vars as install_mtproxy.sh.
-    # Start the real engine only when its binary, both Telegram runtime files
-    # and at least one valid secret are present. A partial config still boots:
-    # the panel stays reachable and /health reports engine=unavailable.
-    engine_cfg = EngineConfig(secrets=_env_secrets())
+    # The policy daemon is the only public TCP entry point. Railway forwards
+    # RAILWAY_TCP_APPLICATION_PORT (443) into this container, so the daemon must
+    # bind exactly that port; binding 8443 leaves the TCP proxy with no backend.
+    state.env_secrets = _env_secrets()
+    store = SQLiteStore(state.db_path)
+    state.store = store
+    mapping = await store.secrets()
+    db_secrets = sorted(
+        s.lower() for s in mapping if validate_secret(s) and not is_padded(s)
+    )
+    bootstrap = sorted(set(state.env_secrets) | set(db_secrets))
+
+    engine_cfg = EngineConfig(secrets=bootstrap)
     missing = missing_engine_assets(engine_cfg)
     if missing:
         log.warning("MTProxy engine unavailable; run 'sh install_mtproxy.sh'. Missing: %s",
                     ", ".join(missing))
-    elif not engine_cfg.secrets:
-        log.warning("MTProxy engine unavailable: set MTPROXY_SECRETS to at least one 32-hex secret")
+    elif not bootstrap:
+        log.warning("MTProxy engine unavailable: set MTPROXY_SECRETS or add a user")
     else:
         try:
-            engine_secrets(engine_cfg.secrets)  # validate before spawning
+            engine_secrets(bootstrap)  # validate before spawning
             supervisor = EngineSupervisor(engine_cfg)
             await supervisor.start()
             state.engine = supervisor
             log.info("MTProxy engine started: %s", engine_cfg.binary)
         except (EngineConfigError, OSError) as exc:
             log.error("MTProxy engine failed to start: %s", exc)
-    # The policy daemon remains a separate RIX NETMASTER concern; tests mock it.
-    state.policy = None
+
+    daemon_cfg = DaemonConfig(
+        listen_port=state.tcp_port,
+        upstream_port=engine_cfg.upstream_port,
+    )
+    try:
+        state.policy = PolicyDaemon(store, daemon_cfg)
+        await state.policy.start()
+        log.info("policy daemon listening on 0.0.0.0:%s", state.tcp_port)
+    except (OSError, StoreSchemaError) as exc:
+        log.error("policy daemon failed to start: %s", exc)
+        state.policy = None
 
     # Bootstrap admin from ADMIN_PASSWORD; rotation invalidates sessions.
     password = require_env("ADMIN_PASSWORD")
@@ -109,6 +134,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(tasks.traffic_rollup(state.repo), name="rollup"),
         asyncio.create_task(tasks.connection_cleanup(state.repo, state.policy), name="cleanup"),
         asyncio.create_task(tasks.budget_monitor(state), name="budget"),
+        asyncio.create_task(tasks.secret_sync(state, bootstrap), name="secret_sync"),
     ]
     log.info("RIX MTProxy Manager started — %d workers", len(state._tasks))
     try:
@@ -116,6 +142,10 @@ async def lifespan(app: FastAPI):
     finally:
         if state.engine is not None:
             await state.engine.stop()
+        if state.policy is not None:
+            await state.policy.stop()  # also closes the shared store
+        elif state.store is not None:
+            await state.store.close()
         for task in state._tasks:
             task.cancel()
         await asyncio.gather(*state._tasks, return_exceptions=True)

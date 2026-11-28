@@ -28,6 +28,37 @@ EXPIRY_INTERVAL = 30
 CLEANUP_INTERVAL = 300
 BUDGET_INTERVAL = 60
 BUDGET_THRESHOLD = 0.90  # stop heartbeat near $1 to avoid charges
+SECRET_SYNC_INTERVAL = 5.0
+
+
+async def secret_sync(state, initial: list[str]) -> None:
+    """Mirror panel users' secrets into the engine's startup-only -S list.
+
+    mtproto-proxy reads `-S` only at process start. The panel can create and
+    rotate users at any time, so a change to the secret set means a controlled
+    engine restart. The policy daemon refreshes its own cache from the same
+    store independently; nothing here fabricates traffic or users.
+    """
+    from secret import is_padded, validate_secret
+
+    known = list(initial)
+    while True:
+        try:
+            mapping = await state.store.secrets()
+            want = sorted(
+                {s.lower() for s in mapping if validate_secret(s) and not is_padded(s)}
+                | set(state.env_secrets)
+            )
+            if want != known:
+                if state.engine is not None:
+                    await state.engine.restart(want)
+                    log.info("MTProxy secret set updated: %d secrets", len(want))
+                known = want
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("secret sync failed: %s", type(exc).__name__)
+        await asyncio.sleep(SECRET_SYNC_INTERVAL)
 
 
 async def heartbeat(state) -> None:

@@ -145,6 +145,10 @@ class PolicyDaemon:
         await self.store.close()
 
     @property
+    def running(self) -> bool:
+        return self._server is not None and not self._stopping.is_set()
+
+    @property
     def port(self) -> int:
         if self._server is None or not self._server.sockets:
             return self.config.listen_port
