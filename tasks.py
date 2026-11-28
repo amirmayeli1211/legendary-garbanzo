@@ -45,6 +45,12 @@ async def secret_sync(state, initial: list[str]) -> None:
     while True:
         try:
             mapping = await state.store.secrets()
+            proxies = state.repo.list_proxies()
+            if proxies:
+                pid = proxies[0]["id"]
+                state.store.proxy_id = pid
+                if state.policy is not None:
+                    state.policy.config.proxy_id = pid
             want = sorted(
                 {s.lower() for s in mapping if validate_secret(s) and not is_padded(s)}
                 | set(state.env_secrets)
@@ -59,36 +65,6 @@ async def secret_sync(state, initial: list[str]) -> None:
         except Exception as exc:
             log.warning("secret sync failed: %s", type(exc).__name__)
         await asyncio.sleep(SECRET_SYNC_INTERVAL)
-
-
-HEALTH_INTERVAL = 60
-
-async def proxy_health_worker(repo: Repository) -> None:
-    """Record real TCP reachability of every enabled proxy every minute."""
-    import socket
-    import time
-    from validation import utcnow
-    while True:
-        try:
-            for proxy in repo.list_proxies():
-                if not proxy.get("enabled"):
-                    continue
-                start = time.monotonic()
-                reachable, error = False, None
-                try:
-                    with socket.create_connection(
-                        (proxy["host"], int(proxy["port"])), timeout=3
-                    ):
-                        reachable = True
-                except OSError as exc:
-                    error = type(exc).__name__
-                repo.record_health(
-                    int(proxy["id"]), reachable,
-                    int((time.monotonic() - start) * 1000), utcnow(), error,
-                )
-        except Exception as exc:
-            log.warning("proxy health worker failed: %s", type(exc).__name__)
-        await asyncio.sleep(HEALTH_INTERVAL)
 
 
 async def heartbeat(state) -> None:
