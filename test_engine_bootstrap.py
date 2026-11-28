@@ -101,3 +101,14 @@ def test_supervisor_starts_when_assets_and_secret_present(tmp_path, monkeypatch)
         assert FakeSupervisor.started
         assert client.get("/api/v1/health").json()["engine"] == "ready"
     assert FakeSupervisor.stopped
+
+
+def test_describe_command_redacts_every_secret():
+    from engine import describe_command
+
+    secrets = ["a" * 32, "b" * 32]
+    cmd = ["mtproto-proxy", "-S", secrets[0], "-S", secrets[1], "--aes-pwd", "/x"]
+    text = describe_command(cmd)
+    assert all(secret not in text for secret in secrets)
+    assert text.count("****") == 2
+    assert "/x" in text

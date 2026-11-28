@@ -27,7 +27,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port $PORT
 ```bash
 DB_PATH=/tmp/rix.db ADMIN_PASSWORD=test SESSION_SECRET=$(python3 -c 'print("x"*48)') python -m pytest -q
 ```
-نتیجه تأییدشده: **23 passed** (شامل ۷ تست رگرسیون مسیر بوتاسترپ، هماهنگی پورت و wiring سوپروایزر).
+نتیجه تأییدشده: **24 passed** (شامل ۸ تست رگرسیون مسیر بوتاسترپ، هماهنگی پورت، wiring سوپروایزر و عدم افشای secret در لاگ).
 
 ## فایلها
 - `main.py` — wiring؛ `auth.py`, `users.py`, `proxies.py`, `sponsored.py`, `sponsors.py`, `stats.py` — API

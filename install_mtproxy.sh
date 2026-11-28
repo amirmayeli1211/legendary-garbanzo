@@ -78,7 +78,7 @@ case "$(uname -m)" in
 esac
 
 say "[3/3] build and install engine"
-make -C "$SRC" -j2 >/dev/null || fail "make failed"
+make -C "$SRC" -j2 || fail "make failed"
 # The Makefile emits objs/bin/mtproto-proxy, NOT a binary at the repo root.
 BUILT="$SRC/objs/bin/mtproto-proxy"
 [ -x "$BUILT" ] || fail "expected binary not found at $BUILT"
