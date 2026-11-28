@@ -46,7 +46,7 @@ class DaemonConfig:
     listen_host: str = "0.0.0.0"
     listen_port: int = 8443
     upstream_host: str = "127.0.0.1"
-    upstream_port: int = 443
+    upstream_port: int = 8444  # engine -H; keep in sync with EngineConfig.upstream_port
     proxy_id: int | None = None
     handshake_timeout: float = 10.0
     idle_timeout: float = 0.0  # 0 = never idle out (MTProto connections are long)

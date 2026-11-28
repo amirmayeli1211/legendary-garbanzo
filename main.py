@@ -23,6 +23,8 @@ from security import hash_password, require_env
 from migrations import ensure_schema
 from repository import Repository
 from daemon import DaemonConfig, PolicyDaemon
+from engine import (EngineConfig, EngineConfigError, EngineSupervisor,
+                    engine_secrets, missing_engine_assets)
 from store import SQLiteStore
 import tasks
 
@@ -34,10 +36,17 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 
+def _env_secrets() -> list[str]:
+    """Comma/semicolon separated 32-hex secrets from MTPROXY_SECRETS."""
+    raw = os.environ.get("MTPROXY_SECRETS", "")
+    return [part.strip().lower() for part in raw.replace(";", ",").split(",") if part.strip()]
+
+
 class AppState:
     def __init__(self) -> None:
         self.repo: Repository | None = None
         self.policy: PolicyDaemon | None = None
+        self.engine: EngineSupervisor | None = None
         self.session_secret = ""
         self.admin_username = "admin"
         self.session_ttl_hours = 12
@@ -49,7 +58,7 @@ class AppState:
         self._tasks: list[asyncio.Task] = []
 
     def engine_status(self) -> str:
-        return "ready" if self.policy is not None else "unavailable"
+        return "ready" if self.engine is not None and self.engine.running else "unavailable"
 
     def worker_status(self) -> dict[str, bool]:
         return {t.get_coro().__name__: not t.done() for t in self._tasks}
@@ -67,8 +76,27 @@ async def lifespan(app: FastAPI):
     conn.row_factory = sqlite3.Row
     ensure_schema(conn)
     state.repo = Repository(conn)
-    # Single policy source: RIX NETMASTER's daemon (reviewed implementation).
-    # It is started only when the proxy engine is present; tests use a mock.
+    # EngineConfig reads the same MTPROXY_* env vars as install_mtproxy.sh.
+    # Start the real engine only when its binary, both Telegram runtime files
+    # and at least one valid secret are present. A partial config still boots:
+    # the panel stays reachable and /health reports engine=unavailable.
+    engine_cfg = EngineConfig(secrets=_env_secrets())
+    missing = missing_engine_assets(engine_cfg)
+    if missing:
+        log.warning("MTProxy engine unavailable; run 'sh install_mtproxy.sh'. Missing: %s",
+                    ", ".join(missing))
+    elif not engine_cfg.secrets:
+        log.warning("MTProxy engine unavailable: set MTPROXY_SECRETS to at least one 32-hex secret")
+    else:
+        try:
+            engine_secrets(engine_cfg.secrets)  # validate before spawning
+            supervisor = EngineSupervisor(engine_cfg)
+            await supervisor.start()
+            state.engine = supervisor
+            log.info("MTProxy engine started: %s", engine_cfg.binary)
+        except (EngineConfigError, OSError) as exc:
+            log.error("MTProxy engine failed to start: %s", exc)
+    # The policy daemon remains a separate RIX NETMASTER concern; tests mock it.
     state.policy = None
 
     # Bootstrap admin from ADMIN_PASSWORD; rotation invalidates sessions.
@@ -86,6 +114,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if state.engine is not None:
+            await state.engine.stop()
         for task in state._tasks:
             task.cancel()
         await asyncio.gather(*state._tasks, return_exceptions=True)

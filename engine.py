@@ -1,8 +1,10 @@
 """Process control for the official MTProxy engine (C, vendored).
 
-The engine is a separate process; the policy daemon is its only client. Build it
-from `vendor/mtproxy/src` with `make` (needs libssl-dev, zlib1g-dev) — the binary
-lands in `objs/bin/mtproto-proxy`.
+The engine is a separate process; the policy daemon is its only client. The
+Dockerfile installs build-essential/libssl-dev/zlib1g-dev and runs
+`install_mtproxy.sh`, which clones the official Telegram MTProxy source and
+builds it into $MTPROXY_BIN (default /opt/mtproxy/bin/mtproto-proxy).
+Runtime files live in $MTPROXY_DATA_DIR (default /app/data/mtproxy).
 
 Facts that drive this design (verified in upstream source):
   * secrets are given as repeated `-S <32 hex>` at startup only; there is no
@@ -29,6 +31,11 @@ from secret import is_padded, validate_secret
 
 log = logging.getLogger("rix.proxy.engine")
 
+# One source of truth, shared with install_mtproxy.sh and the Dockerfile.
+DEFAULT_BINARY = os.environ.get("MTPROXY_BIN", "/opt/mtproxy/bin/mtproto-proxy")
+DEFAULT_CONFIG_DIR = os.environ.get("MTPROXY_DATA_DIR", "/app/data/mtproxy")
+DEFAULT_UPSTREAM_PORT = 8444  # engine -H; must equal daemon.DaemonConfig.upstream_port
+
 
 class EngineConfigError(ValueError):
     pass
@@ -36,10 +43,10 @@ class EngineConfigError(ValueError):
 
 @dataclass
 class EngineConfig:
-    binary: str = "/app/vendor/mtproxy/src/objs/bin/mtproto-proxy"
-    upstream_port: int = 8444  # -H: internal port, only the daemon talks to it
+    binary: str = DEFAULT_BINARY
+    upstream_port: int = DEFAULT_UPSTREAM_PORT  # -H: matches DaemonConfig.upstream_port
     stats_port: int = 8888  # -p: 127.0.0.1 only
-    config_dir: str = "/app/data/mtproxy"
+    config_dir: str = DEFAULT_CONFIG_DIR
     secrets: list[str] = field(default_factory=list)
     workers: int = 1  # -M
     run_as: str = "nobody"  # -u
@@ -75,16 +82,29 @@ def engine_secrets(secrets: list[str]) -> list[str]:
     return out
 
 
+def missing_engine_assets(cfg: EngineConfig) -> list[str]:
+    """Paths that must exist before the engine process can be started."""
+    return [
+        path
+        for path in (cfg.binary, cfg.proxy_secret_path, cfg.config_path)
+        if not os.path.isfile(path)
+    ]
+
+
 def build_command(cfg: EngineConfig) -> list[str]:
     secrets = engine_secrets(cfg.secrets)
     if not secrets:
         raise EngineConfigError("at least one secret is required")
     if not os.path.isfile(cfg.binary):
-        raise EngineConfigError(f"engine binary not found: {cfg.binary} (run make in vendor/mtproxy/src)")
+        raise EngineConfigError(
+            f"engine binary not found: {cfg.binary} "
+            "(run 'sh install_mtproxy.sh' or set MTPROXY_BIN)"
+        )
     for path in (cfg.proxy_secret_path, cfg.config_path):
         if not os.path.isfile(path):
             raise EngineConfigError(
-                f"missing runtime file: {path} (fetch from core.telegram.org/getProxySecret "
+                f"missing runtime file: {path} "
+                "(run 'sh install_mtproxy.sh' to fetch core.telegram.org/getProxySecret "
                 "and /getProxyConfig)"
             )
     if cfg.workers < 1:

@@ -1,0 +1,10 @@
+# Fallback if Railway's builder is switched from docker back to nixpacks.
+# nixPkgs alone does not put OpenSSL headers on gcc's include path; aptPkgs does.
+[phases.setup]
+aptPkgs = ["build-essential", "libssl-dev", "zlib1g-dev", "git", "curl"]
+
+[phases.build]
+cmds = ["sh install_mtproxy.sh"]
+
+[start]
+cmd = "sh install_mtproxy.sh && python -m uvicorn main:app --host 0.0.0.0 --port $PORT"
